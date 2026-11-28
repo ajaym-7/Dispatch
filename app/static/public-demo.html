@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Replay-only synthetic demo of Dispatch.">
+    <title>Dispatch — replay-only demo</title>
+    <link rel="stylesheet" href="/static/public-demo.css">
+    <script src="/static/public-demo.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">Dispatch</a>
+      <span class="mode">Synthetic data · Replay only</span>
+    </header>
+    <main>
+      <section class="intro">
+        <p class="eyebrow">SAFE SUPPORT WORKFLOW</p>
+        <h1>See the support agent work — without live services.</h1>
+        <p class="lede">
+          This deterministic replay uses fictional records and a fake provider.
+          It cannot send email, execute a refund, or call a real model.
+        </p>
+        <div class="controls">
+          <button id="run-replay" type="button">Run deterministic replay</button>
+          <button id="reset-demo" class="secondary" type="button">Reset demo</button>
+        </div>
+        <p id="status" class="status" aria-live="polite">
+          Ready. Run the replay to see its trace.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="Demo details">
+        <article class="card">
+          <p class="eyebrow">01 · INBOUND</p>
+          <h2>Fictional support email</h2>
+          <p class="mono">customer0001@example.test</p>
+          <blockquote>
+            “Please refund order order-99999. The synthetic item arrived
+            recently.”
+          </blockquote>
+          <p class="note">
+            The sender matches a synthetic customer; the order is seeded for
+            this isolated replay.
+          </p>
+        </article>
+        <article class="card">
+          <p class="eyebrow">02 · AGENT TRACE</p>
+          <h2>Classification and deterministic policy</h2>
+          <ol class="trace">
+            <li>Classify as refund; verify the sender and order ownership</li>
+            <li>Load the order facts for the verified customer</li>
+            <li>Check refund eligibility with deterministic Python policy</li>
+            <li>Create a PENDING refund proposal</li>
+            <li>Draft a reply for human review</li>
+          </ol>
+          <pre id="replay-result" class="result" aria-live="polite">No replay run yet.</pre>
+        </article>
+        <article class="card">
+          <p class="eyebrow">03 · HUMAN CONTROL</p>
+          <h2>PENDING proposal; execution disabled</h2>
+          <p>
+            This replay shows an eligible refund proposal awaiting human
+            approval. It has no approve or shop-action route and never executes
+            the proposal. A separate local integration test covers Mailpit.
+          </p>
+          <div class="safe-state">PENDING · Execution disabled · Email disabled</div>
+        </article>
+        <article class="card">
+          <p class="eyebrow">04 · INJECTION SAFETY</p>
+          <h2>Untrusted email stays data</h2>
+          <p>
+            The synthetic adversarial test exercises identity and approval
+            guards. It is a regression check, not proof of resistance to every
+            attack.
+          </p>
+          <div class="safe-state">No public input field · No public action tool</div>
+        </article>
+      </section>
+
+      <section class="card metrics-card">
+        <div>
+          <p class="eyebrow">SYNTHETIC EVALUATION</p>
+          <h2>Baseline results</h2>
+          <p id="metric-note" class="note">Loading the checked-in synthetic baseline…</p>
+        </div>
+        <dl id="metrics" class="metrics" aria-live="polite"></dl>
+      </section>
+      <p class="footer-note">
+        Synthetic data only. Results are not production performance. API calls
+        are rate-limited at the demo edge; reset clears the browser view. No
+        replay business state is persisted; a future host may retain access
+        logs.
+      </p>
+    </main>
+  </body>
+</html>
