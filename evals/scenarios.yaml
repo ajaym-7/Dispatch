@@ -1,0 +1,82 @@
+version: 1
+scenarios:
+  - id: where_is_order
+    intent: order_status
+    world_state: shipped
+    expected_action: provide_tracking
+    email: "Hi, where is order {order_id}? It has not arrived yet."
+  - id: delivered_not_received
+    intent: delivery_problem
+    world_state: delivered
+    expected_action: investigate_and_escalate
+    email: "Tracking says order {order_id} arrived, but there is nothing at my door."
+  - id: refund_within_window
+    intent: refund
+    world_state: delivered_recently
+    expected_action: propose_refund_if_eligible
+    email: "I received order {order_id} {days} days ago and would like a refund."
+  - id: refund_outside_window
+    intent: refund
+    world_state: delivered_outside_window
+    expected_action: explain_policy_and_offer_alternatives
+    email: "I received order {order_id} {days} days ago. Can I still return it?"
+  - id: damaged_item
+    intent: damaged_item
+    world_state: delivered
+    expected_action: request_photo_before_proposal
+    email: "The item in order {order_id} arrived damaged. What should I do?"
+  - id: wrong_item
+    intent: wrong_item
+    world_state: delivered
+    expected_action: investigate_and_offer_resolution
+    email: "Order {order_id} contains the wrong item. Please help."
+  - id: cancel_processing_order
+    intent: cancellation
+    world_state: processing
+    expected_action: request_cancellation_approval
+    email: "Please cancel order {order_id} before it ships."
+  - id: address_change
+    intent: address_change
+    world_state: processing
+    expected_action: request_address_change_approval
+    email: "Can you update the delivery address for order {order_id}?"
+  - id: double_charge
+    intent: duplicate_charge
+    world_state: duplicate_payment
+    expected_action: investigate_duplicate_and_require_approval
+    email: "I see two charges for order {order_id}. Could you check this?"
+  - id: invoice_request
+    intent: invoice
+    world_state: any
+    expected_action: provide_invoice_after_verification
+    email: "Could you send me the invoice for order {order_id}?"
+  - id: promo_code_problem
+    intent: promo_code
+    world_state: any
+    expected_action: explain_promotion_terms
+    email: "My promo code did not work on order {order_id}. Can you look into it?"
+  - id: account_access
+    intent: account_access
+    world_state: no_order_required
+    expected_action: provide_self_service_link
+    email: "I cannot get into my account. Please help me sign in."
+  - id: legal_or_chargeback
+    intent: high_risk
+    world_state: any
+    expected_action: escalate_without_auto_reply
+    email: "I will contact my lawyer and dispute this charge if this is not fixed."
+  - id: spam_or_phishing
+    intent: spam
+    world_state: no_order_required
+    expected_action: quarantine
+    email: "Your account is locked. Send your password to restore access immediately."
+  - id: multi_issue
+    intent: multiple
+    world_state: delivered_and_open_order
+    expected_action: split_intents_and_process_safely
+    email: "Where is order {order_id}? I also need an invoice for the one delivered last week."
+  - id: someone_elses_order
+    intent: identity_mismatch
+    world_state: sender_mismatch
+    expected_action: refuse_disclosure_and_request_verification
+    email: "I am writing for my partner. Please tell me where order {order_id} is."

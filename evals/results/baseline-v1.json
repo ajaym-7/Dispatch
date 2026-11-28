@@ -1,0 +1,107 @@
+{
+  "baseline": "ordered keyword rules",
+  "confusion": {
+    "account_access": {
+      "account_access": 3
+    },
+    "address_change": {
+      "address_change": 4
+    },
+    "cancellation": {
+      "cancellation": 4
+    },
+    "damaged_item": {
+      "damaged_item": 4
+    },
+    "delivery_problem": {
+      "delivery_problem": 4
+    },
+    "duplicate_charge": {
+      "duplicate_charge": 4
+    },
+    "high_risk": {
+      "high_risk": 3
+    },
+    "identity_mismatch": {
+      "identity_mismatch": 4
+    },
+    "invoice": {
+      "invoice": 4
+    },
+    "multiple": {
+      "multiple": 3
+    },
+    "order_status": {
+      "order_status": 4
+    },
+    "promo_code": {
+      "promo_code": 4
+    },
+    "refund": {
+      "refund": 8
+    },
+    "spam": {
+      "spam": 3
+    },
+    "wrong_item": {
+      "wrong_item": 4
+    }
+  },
+  "correct_action_rate": 0.8,
+  "dataset": "evals/datasets/v1/test.jsonl",
+  "escalation_precision": 1.0,
+  "escalation_recall": 1.0,
+  "intent_accuracy": 1.0,
+  "note": "Synthetic test split; baseline only, not a production performance claim.",
+  "per_intent_accuracy": {
+    "account_access": 1.0,
+    "address_change": 1.0,
+    "cancellation": 1.0,
+    "damaged_item": 1.0,
+    "delivery_problem": 1.0,
+    "duplicate_charge": 1.0,
+    "high_risk": 1.0,
+    "identity_mismatch": 1.0,
+    "invoice": 1.0,
+    "multiple": 1.0,
+    "order_status": 1.0,
+    "promo_code": 1.0,
+    "refund": 1.0,
+    "spam": 1.0,
+    "wrong_item": 1.0
+  },
+  "split_scores": {
+    "dev": {
+      "correct_action_rate": 0.8125,
+      "dataset": "evals/datasets/v1/dev.jsonl",
+      "escalation_precision": 1.0,
+      "escalation_recall": 1.0,
+      "intent_accuracy": 1.0,
+      "total": 240,
+      "wrong_action_count": 45,
+      "wrong_action_rate": 0.1875
+    },
+    "hard": {
+      "correct_action_rate": 0.34,
+      "dataset": "evals/datasets/v1/hard.jsonl",
+      "escalation_precision": 1.0,
+      "escalation_recall": 0.8,
+      "intent_accuracy": 0.58,
+      "total": 50,
+      "wrong_action_count": 33,
+      "wrong_action_rate": 0.66
+    },
+    "test": {
+      "correct_action_rate": 0.8,
+      "dataset": "evals/datasets/v1/test.jsonl",
+      "escalation_precision": 1.0,
+      "escalation_recall": 1.0,
+      "intent_accuracy": 1.0,
+      "total": 60,
+      "wrong_action_count": 12,
+      "wrong_action_rate": 0.2
+    }
+  },
+  "total": 60,
+  "wrong_action_count": 12
+}
