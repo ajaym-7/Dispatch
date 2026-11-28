@@ -22,9 +22,7 @@ data or send email.
   against the final release candidate.
 - [x] Run `docker compose up -d mailpit` and
   `uv run pytest -m integration tests/test_mailpit_e2e.py`.
-- [ ] Retain a fresh Gitleaks scan report for the full Git history and source
-  tree. A prior run was reported clean; the current scan is not verified. Do
-  not publish until a fresh scan report is retained.
+- [x] Gitleaks 8.30.1 (2026-11-28), commit `3994218f715d3e97fec82cdba96c933beb218cd9`: `gitleaks git . --log-opts="--all" --redact --verbose --report-format json --report-path C:\Projects\_scan-reports\new-history.json`; 0 findings. Old-history and copied-tree scans also reported 0 findings; reports are retained outside the repo.
 - [x] Document the architecture, initial threat model, synthetic ROI estimate,
   and synthetic-only case study.
 - [x] Package a replay-only demo behind a loopback-bound Nginx edge with
