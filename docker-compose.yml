@@ -1,0 +1,81 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dispatch
+      POSTGRES_USER: dispatch
+      POSTGRES_PASSWORD: dispatch
+    ports:
+      - "5433:5432"
+    volumes:
+      - dispatch-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dispatch -d dispatch"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+  dispatch-public-demo-api:
+    profiles: ["public-demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile.public-demo
+    expose:
+      - "8000"
+    networks:
+      - public-demo
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  dispatch-public-demo-edge:
+    profiles: ["public-demo"]
+    image: nginxinc/nginx-unprivileged:1.28.0-alpine
+    depends_on:
+      dispatch-public-demo-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:8080"
+    volumes:
+      - ./deploy/public-demo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - public-demo
+      - public-demo-edge
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  public-demo:
+    internal: true
+  public-demo-edge:
+    driver: bridge
+
+volumes:
+  dispatch-postgres-data:

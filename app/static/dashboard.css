@@ -1,0 +1,424 @@
+:root {
+  color-scheme: light;
+  --ink: #172a3a;
+  --muted: #647585;
+  --line: #d8e1e8;
+  --paper: #f5f8fa;
+  --surface: #ffffff;
+  --blue: #176b87;
+  --blue-dark: #0c526d;
+  --green: #237b61;
+  --amber: #9a5b11;
+  --red: #a63b3b;
+  font-family: "Segoe UI", "Aptos", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.4rem clamp(1rem, 4vw, 3rem);
+  color: #fff;
+  background: #153449;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 0;
+  font-size: clamp(1.35rem, 3vw, 1.9rem);
+}
+
+h2 {
+  margin-bottom: 0;
+  font-size: 1.5rem;
+}
+
+h3 {
+  margin-bottom: 0.65rem;
+  font-size: 1rem;
+}
+
+.eyebrow {
+  margin-bottom: 0.35rem;
+  color: #a5ceda;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.demo-badge {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #6f9cab;
+  border-radius: 999px;
+  color: #dcf4f4;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.auth-panel {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.8rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.auth-panel label {
+  font-weight: 600;
+}
+
+input,
+textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #bdcbd5;
+  border-radius: 0.45rem;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.auth-panel input {
+  width: min(25rem, 100%);
+}
+
+textarea {
+  resize: vertical;
+}
+
+button {
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--blue);
+  border-radius: 0.45rem;
+  color: #fff;
+  background: var(--blue);
+  font-weight: 650;
+}
+
+button:hover:not(:disabled) {
+  background: var(--blue-dark);
+}
+
+button.quiet {
+  border-color: var(--line);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+button.quiet:hover:not(:disabled) {
+  background: #edf3f6;
+}
+
+button.danger {
+  border-color: var(--red);
+  background: var(--red);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.8rem clamp(1rem, 4vw, 3rem) 0;
+}
+
+.tabs[hidden] {
+  display: none;
+}
+
+.tab {
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+
+.tab.active {
+  border-color: var(--line);
+  color: var(--blue-dark);
+  background: var(--surface);
+}
+
+main {
+  min-height: 65vh;
+  padding: 1.2rem clamp(1rem, 4vw, 3rem) 2rem;
+}
+
+.page {
+  display: none;
+}
+
+.page.active {
+  display: block;
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.page-heading .eyebrow {
+  color: var(--blue);
+}
+
+.inbox-layout {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.8fr) minmax(22rem, 1.7fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.ticket-list,
+.ticket-detail,
+.panel,
+.metric-card,
+.proposal-card {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(23 42 58 / 4%);
+}
+
+.ticket-list {
+  overflow: hidden;
+}
+
+.ticket-row {
+  display: block;
+  width: 100%;
+  padding: 0.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  text-align: left;
+  background: var(--surface);
+}
+
+.ticket-row:last-child {
+  border-bottom: 0;
+}
+
+.ticket-row.selected,
+.ticket-row:hover {
+  background: #edf6f8;
+}
+
+.ticket-row strong,
+.ticket-row span {
+  display: block;
+}
+
+.ticket-row span,
+.muted {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.ticket-detail,
+.panel {
+  padding: 1rem;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.detail-field {
+  min-width: 0;
+}
+
+.detail-field small {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--muted);
+}
+
+.detail-field span {
+  overflow-wrap: anywhere;
+}
+
+.message-body,
+.result-box,
+.trace-details {
+  overflow: auto;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  color: #243b4c;
+  background: #f7fafb;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.trace-event {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.trace-event:last-child {
+  border-bottom: 0;
+}
+
+.trace-event summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.proposal-card {
+  margin-top: 0.85rem;
+  padding: 0.9rem;
+}
+
+.proposal-card h4 {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.6rem;
+}
+
+.policy-list,
+.audit-list {
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.proposal-controls {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+
+.proposal-controls label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.proposal-controls input {
+  width: 11rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.metric-card {
+  padding: 1rem;
+}
+
+.metric-card strong {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1.7rem;
+}
+
+.metric-card span {
+  color: var(--muted);
+}
+
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.notice {
+  padding: 0.8rem 1rem;
+  border-left: 4px solid var(--amber);
+  background: #fff8ec;
+}
+
+.simulator-panel {
+  max-width: 48rem;
+}
+
+.simulator-panel form {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.result-box:empty {
+  display: none;
+}
+
+.status-good {
+  color: var(--green);
+}
+
+.status-warn {
+  color: var(--amber);
+}
+
+.status-bad {
+  color: var(--red);
+}
+
+footer {
+  padding: 1rem clamp(1rem, 4vw, 3rem);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 800px) {
+  .inbox-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-panel {
+    align-items: stretch;
+  }
+
+  .auth-panel label,
+  .auth-panel input {
+    width: 100%;
+  }
+}
