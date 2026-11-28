@@ -1,0 +1,105 @@
+{
+  "name": "Dispatch signed inbound email (sandbox)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dispatch-inbound-email",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "dispatch-email-webhook",
+      "name": "Synthetic email provider webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "dispatch-inbound-email"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const crypto = require('crypto');\nconst source = $json.body ?? $json;\nconst required = (name) => {\n  const value = source[name];\n  if (typeof value !== 'string' || value.length === 0) {\n    throw new Error(`Missing string field: ${name}`);\n  }\n  return value;\n};\nif (source.attachments !== undefined &&\n    (!Array.isArray(source.attachments) || source.attachments.length > 0)) {\n  throw new Error('Attachments are unsupported by Dispatch v1');\n}\nconst email = {\n  message_id: required('message_id'),\n  sender_email: required('sender_email'),\n  subject: typeof source.subject === 'string' ? source.subject : '',\n  body: required('body'),\n  content_type: typeof source.content_type === 'string' ? source.content_type : 'text/plain',\n  attachments: []\n};\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst rawBody = JSON.stringify(email);\nconst secret = $env.DISPATCH_INBOUND_WEBHOOK_SECRET;\nif (typeof secret !== 'string' || secret.length < 32) {\n  throw new Error('DISPATCH_INBOUND_WEBHOOK_SECRET must be configured');\n}\nconst signature = `sha256=${crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')}`;\nreturn { json: { timestamp, signature, rawBody } };"
+      },
+      "id": "dispatch-sign-payload",
+      "name": "Normalize and sign email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DISPATCH_BASE_URL + '/integrations/email/inbound' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Dispatch-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-Dispatch-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {}
+      },
+      "id": "dispatch-send-email",
+      "name": "Send signed email to Dispatch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Synthetic email provider webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize and sign email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and sign email": {
+      "main": [
+        [
+          {
+            "node": "Send signed email to Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "dispatch-inbound-email-sandbox-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

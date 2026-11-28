@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:"
+    >
+    <title>Dispatch support dashboard</title>
+    <link rel="stylesheet" href="/dashboard/dashboard.css">
+    <script src="/dashboard/dashboard.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">DISPATCH / SUPPORT OPERATIONS</p>
+        <h1>Inbox dashboard</h1>
+      </div>
+      <span class="demo-badge">Synthetic demo only</span>
+    </header>
+
+    <section class="auth-panel" aria-label="Dashboard authentication">
+      <label for="auth-token">Dashboard bearer token</label>
+      <input
+        id="auth-token"
+        type="password"
+        autocomplete="off"
+        placeholder="Enter the configured demo token"
+      >
+      <button id="connect-button" class="primary">Connect</button>
+      <button id="disconnect-button" class="quiet" hidden>Disconnect</button>
+      <span id="connection-status" role="status">Not connected</span>
+    </section>
+
+    <nav id="navigation" class="tabs" aria-label="Dashboard pages" hidden>
+      <button class="tab active" data-page="inbox">Inbox</button>
+      <button class="tab" data-page="metrics">Metrics</button>
+      <button class="tab" data-page="configuration">Configuration</button>
+      <button class="tab" data-page="evaluation">Evaluation</button>
+      <button class="tab" data-page="simulator">Simulator</button>
+    </nav>
+
+    <main>
+      <section id="page-inbox" class="page active">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">WORK QUEUE</p>
+            <h2>Inbox</h2>
+          </div>
+          <button id="refresh-inbox" class="quiet">Refresh</button>
+        </div>
+        <div class="inbox-layout">
+          <div id="ticket-list" class="ticket-list">
+            <p class="muted">Connect to load the inbox.</p>
+          </div>
+          <article id="ticket-detail" class="ticket-detail">
+            <p class="muted">Select a ticket to inspect its trace and proposals.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="page-metrics" class="page">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">OPERATIONS</p>
+            <h2>Metrics</h2>
+          </div>
+          <button id="refresh-metrics" class="quiet">Refresh</button>
+        </div>
+        <div id="metrics-cards" class="cards"></div>
+        <div class="panel">
+          <h3>Message statuses</h3>
+          <div id="message-statuses"></div>
+        </div>
+      </section>
+
+      <section id="page-configuration" class="page">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">GUARDRAILS</p>
+            <h2>Configuration</h2>
+          </div>
+          <button id="refresh-configuration" class="quiet">Refresh</button>
+        </div>
+        <div id="configuration-content" class="panel"></div>
+      </section>
+
+      <section id="page-evaluation" class="page">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">QUALITY</p>
+            <h2>Evaluation report</h2>
+          </div>
+          <button id="refresh-evaluation" class="quiet">Refresh</button>
+        </div>
+        <div id="evaluation-content" class="cards"></div>
+        <p id="evaluation-note" class="notice"></p>
+      </section>
+
+      <section id="page-simulator" class="page">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SAFE DEMO</p>
+            <h2>Email simulator</h2>
+          </div>
+          <span class="muted">Uses the local webhook and fake provider by default.</span>
+        </div>
+        <div class="panel simulator-panel">
+          <p>
+            Only use fictional <code>example.test</code> addresses and synthetic
+            order IDs. This sends a request to the local webhook; it does not
+            send email.
+          </p>
+          <button id="load-scenario" class="quiet">Load eligible synthetic refund scenario</button>
+          <form id="simulator-form">
+            <label for="simulator-sender">Synthetic sender email</label>
+            <input id="simulator-sender" type="email" required placeholder="customer0001@example.test">
+            <label for="simulator-subject">Subject</label>
+            <input id="simulator-subject" type="text" required value="Synthetic support request">
+            <label for="simulator-body">Message</label>
+            <textarea id="simulator-body" rows="5" required placeholder="Describe a fictional order issue"></textarea>
+            <button class="primary" type="submit">Process synthetic email</button>
+          </form>
+          <pre id="simulator-result" class="result-box" aria-live="polite"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Fictional data only. Drafts are not sent. Approvals remain subject to
+      server-side policy checks and the kill switch.
+    </footer>
+  </body>
+</html>
