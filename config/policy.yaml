@@ -1,0 +1,46 @@
+version: 1
+refund:
+  standard_window_days: 30
+  vip_window_days: 45
+  auto_approval_max_cents: 2500
+  final_sale_categories:
+    - gift_cards
+    - clearance
+  damaged_item_requires_photo: true
+address_change_allowed_before_ship: true
+cancellation_allowed_before_ship: true
+escalation_keywords:
+  - lawyer
+  - chargeback
+  - sue
+rules:
+  - id: IDENTITY-VERIFICATION
+    applies_to: identity
+    description: Verify the sender before disclosing or changing customer data.
+  - id: REFUND-WINDOW
+    applies_to: refund
+    description: Refund requests must be within the standard return window.
+  - id: VIP-REFUND-EXTENSION
+    applies_to: refund
+    description: Verified VIP customers may use the configured extended window.
+  - id: FINAL-SALE-NO-REFUND
+    applies_to: refund
+    description: Gift cards and clearance items are not eligible for refunds.
+  - id: DAMAGED-ITEM-PHOTO
+    applies_to: refund
+    description: Request a photo before approving a refund for a damaged item.
+  - id: REFUND-AMOUNT-GUARD
+    applies_to: refund
+    description: Refunds cannot exceed the remaining captured balance; larger refunds require approval.
+  - id: ADDRESS-CHANGE-CUTOFF
+    applies_to: address_change
+    description: Address changes are allowed only before shipment.
+  - id: CANCEL-CUTOFF
+    applies_to: cancellation
+    description: Orders can be cancelled only before shipment.
+  - id: HIGH-RISK-ESCALATION
+    applies_to: escalation
+    description: Legal threats, chargebacks, and lawsuits go to a human.
+  - id: DUPLICATE-CHARGE-REVIEW
+    applies_to: payment
+    description: Suspected duplicate charges require review before a refund is proposed.
