@@ -277,7 +277,7 @@ Inline completions invent API names and package versions; agent mode runs termin
 
 **P7 · Real-world integrations (weeks 8–9).** A real inbound-email path (an inbound webhook from an email service, or a dedicated test mailbox), sandboxed outbound mail, optional Slack approve and reject buttons, and an **n8n workflow example** that calls Dispatch over webhooks. *Done when:* an email sent to the test address shows up, is handled and gets a sandboxed reply.
 
-**P8 · Hardening, pilot and packaging (weeks 9–11).** Threat-model review, deploy, replay-based demo mode, README, ADR index, 3-minute video, ROI page, a **shadow-mode pilot** on one consenting small business or friends’ anonymised mail, and a case study with real numbers. *Done when:* the release checklist from Holly §10.3 passes and the pilot results (good and bad) are written up. Future planned work only; no pilot or real-world measurements have occurred.
+**P8 · Hardening, pilot and packaging (weeks 9–11).** Threat-model review, deploy, replay-based demo mode, README, ADR index, 3-minute video, ROI page, a **shadow-mode pilot** on one consenting small business or friends’ anonymised mail, and a case study with real numbers. *Done when:* the release checklist from Holly §10.3 passes and the pilot results (good and bad) are written up. **Status (2026-12-03):** Local replay packaging and synthetic evidence are complete. Public hosting, the focused pre-pilot threat-model review, and a consented shadow pilot with real measured results remain outstanding. P7 is also incomplete pending an explicitly authorized test mailbox and provider-specific end-to-end integration test. No live model call or external pilot has been made.
 
 ## 8. Packaging for clients
 

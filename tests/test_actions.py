@@ -1,11 +1,11 @@
 import asyncio
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, func, select
+from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -31,7 +31,7 @@ APPROVAL_TOKEN = "synthetic-approval-token"
 
 def make_proposal(
     *, action_type: str = "refund", amount_cents: int = 1000, risk_flag: bool = False
-) -> tuple[object, sessionmaker[Session], str]:
+) -> tuple[Engine, sessionmaker[Session], str]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -137,14 +137,14 @@ def make_proposal(
     return engine, factory, proposal_id
 
 
-def run_request(
+def run_request[T](
     factory: sessionmaker[Session],
-    operation: Callable[[AsyncClient], object],
+    operation: Callable[[AsyncClient], Awaitable[T]],
     *,
     approval_mode: ApprovalMode = "manual",
     kill_switch_enabled: bool = False,
-) -> object:
-    async def run() -> object:
+) -> T:
+    async def run() -> T:
         app = create_app(
             session_factory=factory,
             run_agent=False,
@@ -366,10 +366,10 @@ def test_policy_is_rechecked_before_approval() -> None:
         )
 
     with factory() as session:
-        proposal = session.get(ActionProposal, proposal_id)
+        stored_proposal = session.get(ActionProposal, proposal_id)
         payment = session.get(Payment, "payment-00001")
-        assert proposal is not None
-        assert proposal.status == "stale"
+        assert stored_proposal is not None
+        assert stored_proposal.status == "stale"
         assert payment is not None
         assert payment.refunded_cents == 0
         assert session.scalar(select(func.count()).select_from(ActionAuditEvent)) == 1
@@ -393,9 +393,9 @@ def test_refund_proposal_edit_revalidates_and_replays_idempotently() -> None:
         edit_refund_proposal(session, proposal_id, 6000, "edit-request-0002")
 
     with factory() as session:
-        proposal = session.get(ActionProposal, proposal_id)
-        assert proposal is not None
-        assert proposal.parameters["amount_cents"] == 3000
+        stored_proposal = session.get(ActionProposal, proposal_id)
+        assert stored_proposal is not None
+        assert stored_proposal.parameters["amount_cents"] == 3000
         assert (
             session.scalar(
                 select(func.count())
@@ -461,7 +461,7 @@ def test_risk_flag_routes_approval_to_human_review() -> None:
 def test_kill_switch_blocks_then_allows_explicit_manual_approval() -> None:
     engine, factory, proposal_id = make_proposal()
 
-    async def run() -> tuple[object, object, object]:
+    async def run() -> tuple[Response, Response, Response]:
         app = create_app(
             session_factory=factory,
             run_agent=False,

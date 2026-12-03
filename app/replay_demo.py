@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -129,7 +130,7 @@ def _seed_demo_refund_order(session: Session) -> None:
     session.commit()
 
 
-def run_demo() -> dict[str, object]:
+def run_demo() -> dict[str, Any]:
     with TemporaryDirectory(prefix="dispatch-replay-") as directory:
         database_path = Path(directory) / "replay-demo.db"
         engine = make_engine(f"sqlite:///{database_path.as_posix()}")

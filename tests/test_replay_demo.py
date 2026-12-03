@@ -1,4 +1,4 @@
-from scripts.replay_demo import run_demo
+from app.replay_demo import run_demo
 
 
 def test_replay_demo_is_deterministic_and_never_sends_email() -> None:

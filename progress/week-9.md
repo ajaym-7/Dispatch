@@ -38,13 +38,29 @@ gates, without connecting live providers or using real customer data.
   narration-to-replay alignment is not verified.
 - [ ] Publish the replay-only demo through an approved public host; no hosting
   account or public ingress has been configured.
+- [x] Added the Phase 1 synthetic agent evaluation harness: v2 hard split,
+  fake/replay/live provider adapter, replay response recording, hard budget
+  guard defaulting to zero, and per-split metrics. No live model call was made.
+- [x] Tightened replay: strict SHA-256 prompt matching is the default, runtime
+  `timeout_seconds` and `_propose_action` `proposal_id` UUID values are excluded
+  from hashing, and opt-in task-sequence fallback is counted in reports.
+- [x] Prepared the live evaluation path without calling a model: deterministic
+  `--limit`/`--seed`, live dry-run estimates, environment-configured token prices,
+  pre-call conservative budget checks, partial result status, exact record-ID
+  reporting, and secret-safe replay capture.
+- [x] Added free-tier/local-provider controls: zero-valued prices are accepted
+  when explicitly configured, live requests have a required hard cap and
+  minimum interval, retry attempts respect request and budget limits, rate
+  limits produce partial results, and resume skips previously processed IDs.
 
 ## Validation
 
-- Current local validation: 66 tests passed and the Mailpit E2E was skipped
-  because Mailpit was not running; Ruff check/format, mypy, import-linter,
-  eval artifact `--check`, and JavaScript syntax checks passed. Compose
-  configuration was not checked in this run.
+- Latest local validation (2026-12-03): 91 tests passed and the Mailpit E2E was
+  skipped because Mailpit was not running; Ruff check/format, mypy across
+  `app`, `tests`, and `scripts`, import-linter, and `git diff --check` passed.
+  No dependency installation or live model call was performed.
+- At an earlier checkpoint, eval artifact `--check` and JavaScript syntax
+  checks passed; Compose configuration was not checked in that run.
 - An earlier local public-demo smoke test was recorded as returning 200 for
   the page and static asset, exercising replay/metrics/reset, returning
   security headers, and rate-limiting a fourth rapid API request. It was not
@@ -64,7 +80,7 @@ gates, without connecting live providers or using real customer data.
 
 ## Decisions and limitations
 
-P8 work is proceeding on safe offline packaging while P7 remains incomplete.
+Local P8 packaging is complete while P7 remains incomplete.
 The replay and synthetic metrics are not production-performance claims. The
 container profile is loopback-only and no public deployment, external pilot,
 live provider, or real customer data is part of this work. Local HTTP smoke
@@ -73,6 +89,7 @@ on its internal network.
 
 ## Next
 
-Public publication still requires an approved host and ingress. Perform a
-focused threat-model review before any provider credentials or pilot data are
+Remaining gates: provider-specific test-mailbox verification for P7; approved
+public hosting; a focused threat-model review; and a consented, measured
+shadow-mode pilot before any real customer data or provider credentials are
 introduced.

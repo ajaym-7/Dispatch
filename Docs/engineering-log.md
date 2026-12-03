@@ -146,3 +146,16 @@
 - A prior run was reported clean; the current scan is not verified. Do not
   publish until a fresh scan report is retained. The deterministic dataset
   check passed.
+
+## 2026-12-03 — Evaluation runner typing and provider checks
+
+- Corrected strict mypy annotations in test helpers to use concrete SQLAlchemy
+  engines, HTTPX responses, and awaited callback return types; corrected the
+  replay-demo test import and result typing.
+- Validation: mypy passed for all 39 checked files; Ruff lint/format and
+  import-linter passed; `pytest -q` passed 91 tests with one Mailpit E2E test
+  skipped because Mailpit was not running. No live model call or dependency
+  installation was performed.
+- P7 and external-facing P8 gates remain open as recorded in the release
+  checklist: provider-specific test-mailbox verification, approved public
+  hosting, focused threat-model review, and a consented shadow pilot.

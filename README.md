@@ -69,7 +69,7 @@ and latency were not measured. See the [synthetic evaluation
 datasheet](evals/datasheet.md) and [baseline
 report](evals/results/baseline-v1.json) for methodology and limitations.
 
-### Proposed agent-pipeline evaluation (not run)
+### Agent-pipeline evaluation harness (Phase 1)
 
 Compare the ordered-keyword baseline with the actual agent pipeline on the
 existing hard v1 cases and a separately authored `hard-v2` challenge set of up
@@ -88,14 +88,79 @@ related templates in one group and retain the generation/review record.
 | Schema/tool-call validity, cross-customer disclosure, unsupported claims | Yes, to capture raw agent outputs; no to replay/score stored outputs | Replay the raw responses and apply existing validation, identity-scope, and grounded-reply assertions. |
 | Cost and provider latency | Yes; exact provider telemetry is live-run data | Record provider-reported cost/timing at capture; replay latency is only local replay overhead, not model latency. |
 
-Proposed ceiling: at most 50 hard-v1 plus 50 hard-v2 cases, one attempt per
-case, one classification and no more than six agent turns per case, and **$5
-total**. This is a hard budget proposal, not a price estimate. Before any
-model run, choose a provider/model, confirm an account-level spend cap can
-enforce it, and obtain approval. If the cap cannot be enforced, do not run.
-Save synthetic inputs, raw responses, labels, and trace metadata for offline
-replay; do not retry failed cases. The keyword baseline and all replayed scoring
-are offline and require no live model. **No model evaluation has been run.**
+The implementation supports `fake`, `replay`, and guarded `live` providers.
+Live calls require an explicit positive environment budget:
+`DISPATCH_EVAL_BUDGET_MICROUSD` (integer micro-US dollars) or
+`DISPATCH_EVAL_BUDGET_USD` (numeric dollars). The default is 0, so live calls
+are disabled. The runner is available with
+`uv run python -m scripts.run_eval --split v2/hard --provider fake`.
+
+Replay is strict by default. Any prompt hash miss fails with the record ID,
+task, and expected hash. `--allow-sequence-fallback` is an explicit diagnostic
+escape hatch; it prints warnings and the result reports
+`replay_determinism.sequence_fallback_count`.
+Replay resumption uses the matching prior result's record-ID mapping to exclude
+completed records and disambiguate duplicate prompt hashes. Captures without
+usable per-record metadata fail closed when resuming.
+
+Live preparation supports deterministic subsets and offline planning:
+
+```text
+--limit N --seed N
+--dry-run --provider live
+```
+
+Live mode requires `DISPATCH_EVAL_BUDGET_MICROUSD` or
+`DISPATCH_EVAL_BUDGET_USD`, plus
+`DISPATCH_PRICE_INPUT_PER_MTOK` and `DISPATCH_PRICE_OUTPUT_PER_MTOK`.
+Prices are USD per million tokens and are not bundled or hardcoded. Each live
+call is checked against a conservative worst-case estimate before execution.
+Per-task input and output token limits bound that estimate; over-size prompts
+are rejected before a request is sent. Budget exhaustion writes a partial
+result and stops. Result files report exact selected and processed record IDs
+and budget status. Live replay capture stores only prompt hash, response,
+input/output tokens, and latency; the live result file reports price-based cost.
+Fake-provider and replay results do not claim a model cost.
+
+No model evaluation or live model call has been run for this phase. CI and local
+scoring can use fake or replay providers only.
+The checked-in [fake result](evals/results/eval-v2-fake.json) and
+[strict-replay result](evals/results/eval-v2-replay.json) are fake-provider
+plumbing results, not model performance.
+
+## Running evals on free tiers or a local model
+
+Free tiers and local OpenAI-compatible endpoints can run the same evaluation
+interface, but they are not interchangeable. Set both price variables:
+`DISPATCH_PRICE_INPUT_PER_MTOK=0` and `DISPATCH_PRICE_OUTPUT_PER_MTOK=0` for a
+free/local run. Missing variables are an error in live mode. Never infer or
+hardcode a provider price.
+
+Live runs require a hard HTTP-request cap:
+
+```text
+uv run python -m scripts.run_eval --provider live --split v2/hard \
+  --limit 20 --seed 2026 --max-requests 200 \
+  --min-interval-seconds 2 --dry-run \
+  --output evals/results/live-dry-run.json
+```
+
+Remove `--dry-run` only after reviewing the plan. The runner stops on budget
+exhaustion or daily limit and writes partial results. Use `--resume <file>`
+to continue from IDs already marked processed. It is the operator's
+responsibility to resume within the provider's daily/request window.
+
+Free-tier providers may inspect prompts and retain data according to their own
+terms. Only synthetic, fictional eval data should be sent; this project does
+not authorize real customer data. Local models avoid third-party transfer but
+can have their own latency, schema, or tool-support limitations.
+
+Record provider name, model ID, endpoint host, date, request/retry counts,
+prices, limits, model refusal, and partial status in every honest report.
+Model-policy or schema rejection is a provider compatibility result, not a
+model-quality score. Fake-provider results are explicitly marked "fake-provider
+plumbing results, not model performance"; do not present fake-provider or
+replay metrics as live model performance.
 
 ## Replay-only demo package
 

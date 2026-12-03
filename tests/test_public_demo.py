@@ -1,22 +1,37 @@
+from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.websockets import WebSocket
 
 from app.public_demo import app
 
 client = TestClient(app)
+_SAFE_ROUTE_PATHS = {
+    "/static",
+    "/",
+    "/health",
+    "/api/replay",
+    "/api/reset",
+    "/api/metrics",
+}
+
+
+def _assert_safe_routes(routes: Sequence[object]) -> None:
+    active_routes = [
+        route
+        for route in routes
+        if isinstance(route, (Mount, Route, WebSocketRoute))
+    ]
+    assert len(active_routes) == len(routes)
+    assert {route.path for route in active_routes} == _SAFE_ROUTE_PATHS
 
 
 def test_public_demo_exposes_only_replay_safe_endpoints() -> None:
     assert app.openapi_url is None
-    assert {route.path for route in app.routes} == {
-        "/static",
-        "/",
-        "/health",
-        "/api/replay",
-        "/api/reset",
-        "/api/metrics",
-    }
+    _assert_safe_routes(app.routes)
     assert client.get("/").status_code == 200
     page = client.get("/").text
     assert "order-99999" in page
@@ -27,6 +42,21 @@ def test_public_demo_exposes_only_replay_safe_endpoints() -> None:
     assert client.get("/openapi.json").status_code == 404
     assert client.post("/approvals/example/approve").status_code == 404
     assert client.post("/webhooks/email").status_code == 404
+
+
+def test_public_demo_safety_check_rejects_websocket_routes() -> None:
+    async def unsafe_endpoint(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    with pytest.raises(AssertionError):
+        _assert_safe_routes(
+            [*app.routes, WebSocketRoute("/unsafe", endpoint=unsafe_endpoint)]
+        )
+
+
+def test_public_demo_safety_check_rejects_unexpected_route_types() -> None:
+    with pytest.raises(AssertionError):
+        _assert_safe_routes([*app.routes, object()])
 
 
 def test_public_replay_is_deterministic_and_never_executes_actions() -> None:

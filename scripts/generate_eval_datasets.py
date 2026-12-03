@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.eval_data import (
     build_adversarial_records,
     build_hard_records,
+    build_hard_v2_records,
     build_records,
     render_jsonl,
 )
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "evals" / "datasets" / "v1"
 RESULT_FILE = ROOT / "evals" / "results" / "baseline-v1.json"
 REVIEW_FILE = DATA_DIR / "reviewed-sample.jsonl"
+V2_FILE = ROOT / "evals" / "datasets" / "v2" / "hard.jsonl"
 SPLIT_CONFIG = (
     ("dev", 240, 26_011),
     ("test", 60, 26_111),
@@ -43,6 +45,7 @@ def build_artifacts() -> dict[Path, str]:
         }
         hard = build_hard_records(session)
         adversarial = build_adversarial_records(session)
+        hard_v2 = build_hard_v2_records(session)
         metrics = evaluate_keyword_baseline(datasets["test"])
         split_records = {
             "dev": datasets["dev"],
@@ -73,6 +76,7 @@ def build_artifacts() -> dict[Path, str]:
         DATA_DIR / "hard.jsonl": render_jsonl(hard),
         DATA_DIR / "adversarial.jsonl": render_jsonl(adversarial),
         REVIEW_FILE: render_jsonl(reviewed_sample),
+        V2_FILE: render_jsonl(hard_v2),
         RESULT_FILE: json.dumps(metrics, indent=2, sort_keys=True) + "\n",
     }
     return artifacts
@@ -100,7 +104,7 @@ def main() -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
     print(
-        f"Generated 240 dev, 60 test, 50 hard, and 16 adversarial "
+        f"Generated 240 dev, 60 test, 50 hard, 50 hard-v2, and 16 adversarial "
         f"synthetic examples; baseline report: {RESULT_FILE.relative_to(ROOT)}"
     )
     return 0

@@ -11,7 +11,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.llm import LLMProvider, ModelReply, ProviderError
+from app.llm import (
+    LiveBudgetExceeded,
+    LLMProvider,
+    ModelReply,
+    ProviderError,
+    ProviderRequestTooLarge,
+    ProviderSecretExposure,
+    ProviderUsageMissing,
+    RateLimitedProviderError,
+    ReplayHashMiss,
+    UnsupportedProviderFeature,
+)
 from app.models import (
     ActionAuditEvent,
     ActionProposal,
@@ -127,6 +138,7 @@ class ToolContext:
     trace_id: str
     message: InboundMessage
     verified_customer_id: str | None
+    policy_as_of: datetime | None = None
     grounded_orders: dict[str, dict[str, object]] = field(default_factory=dict)
     latest_eligibility: dict[str, dict[str, object]] = field(default_factory=dict)
     proposed_actions: list[str] = field(default_factory=list)
@@ -352,7 +364,13 @@ def _evaluate_action(
             delivered_at = order.delivered_at
             if delivered_at.tzinfo is None:
                 delivered_at = delivered_at.replace(tzinfo=UTC)
-            delivered_days_ago = (datetime.now(UTC) - delivered_at).days
+            policy_as_of = context.policy_as_of or datetime.now(UTC)
+            if policy_as_of.tzinfo is None:
+                policy_as_of = policy_as_of.replace(tzinfo=UTC)
+            delivered_days_ago = (
+                policy_as_of.astimezone(UTC).date()
+                - delivered_at.astimezone(UTC).date()
+            ).days
         final_sale_categories = set(config.refund.final_sale_categories)
         selected_category = next(
             (category for category in categories if category in final_sale_categories),
@@ -675,6 +693,8 @@ def run_agent_loop(
     message: InboundMessage,
     trace_id: str,
     provider: LLMProvider,
+    *,
+    policy_as_of: datetime | None = None,
 ) -> AgentResult:
     trace = session.get(AgentTrace, trace_id)
     if trace is None:
@@ -684,6 +704,7 @@ def run_agent_loop(
         trace_id=trace_id,
         message=message,
         verified_customer_id=message.customer_id if message.identity_verified else None,
+        policy_as_of=policy_as_of,
     )
     registry = ToolRegistry(context)
     started = time.monotonic()
@@ -725,7 +746,35 @@ def run_agent_loop(
         try:
             steps_taken += 1
             reply: ModelReply = provider.complete("agent", payload)
+        except ReplayHashMiss:
+            raise
+        except LiveBudgetExceeded:
+            raise
+        except RateLimitedProviderError:
+            raise
+        except UnsupportedProviderFeature:
+            raise
+        except ProviderRequestTooLarge:
+            raise
+        except ProviderSecretExposure:
+            raise
+        except ProviderUsageMissing:
+            raise
         except (ProviderError, TimeoutError, ValueError):
+            message_id = message.id
+            session.rollback()
+            trace = session.get(AgentTrace, trace_id)
+            recovered_message = session.get(InboundMessage, message_id)
+            if trace is None or recovered_message is None:
+                raise ValueError(
+                    "Agent state disappeared while recovering failure"
+                ) from None
+            message = recovered_message
+            context.grounded_orders.clear()
+            context.latest_eligibility.clear()
+            context.proposed_actions.clear()
+            history.clear()
+            draft = None
             status = "human_review"
             reason_code = "provider_or_response_error"
             break
@@ -824,6 +873,7 @@ def run_agent_loop(
             status="pending",
         )
         session.add(escalation)
+        session.flush()
         session.add(
             ActionAuditEvent(
                 proposal_id=escalation.id,

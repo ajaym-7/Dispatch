@@ -1,10 +1,16 @@
 import json
 import os
+import random
 import re
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +18,24 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.evaluation import keyword_intent
 
 TaskName = Literal["classify", "repair", "agent"]
+DEFAULT_MAX_RETRIES = 3
+MAX_CLASSIFICATION_INPUT_TOKENS = 8_000
+MAX_AGENT_INPUT_TOKENS = 12_000
+MAX_CLASSIFICATION_OUTPUT_TOKENS = 500
+MAX_AGENT_OUTPUT_TOKENS = 2_000
+
+
+def token_cost_microusd(
+    input_tokens: int,
+    output_tokens: int,
+    input_microusd_per_million: int,
+    output_microusd_per_million: int,
+) -> int:
+    numerator = (
+        input_tokens * input_microusd_per_million
+        + output_tokens * output_microusd_per_million
+    )
+    return (numerator + 999_999) // 1_000_000
 
 
 class Classification(BaseModel):
@@ -58,6 +82,7 @@ class ModelReply:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_microusd: int = 0
+    latency_ms: int | None = None
 
 
 class LLMProvider(Protocol):
@@ -66,6 +91,55 @@ class LLMProvider(Protocol):
 
 class ProviderError(RuntimeError):
     pass
+
+
+class ReplayHashMiss(ProviderError):
+    pass
+
+
+class LiveBudgetExceeded(ProviderError):
+    pass
+
+
+class UnsupportedProviderFeature(ProviderError):
+    pass
+
+
+class ProviderRequestTooLarge(ProviderError):
+    pass
+
+
+class ProviderSecretExposure(ProviderError):
+    pass
+
+
+class ProviderUsageMissing(ProviderError):
+    pass
+
+
+class RateLimitedProviderError(ProviderError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        daily_limit: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+        self.daily_limit = daily_limit
+
+
+class HttpProviderError(ProviderError):
+    def __init__(
+        self,
+        status_code: int,
+        *,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(f"Provider returned HTTP status {status_code}")
+        self.status_code = status_code
+        self.retry_after = retry_after
 
 
 def _classify_payload(payload: Mapping[str, Any]) -> Classification:
@@ -316,6 +390,11 @@ class OpenAICompatibleProvider:
         timeout_seconds: float = 10.0,
         input_microusd_per_million_tokens: int = 0,
         output_microusd_per_million_tokens: int = 0,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_base_seconds: float = 1.0,
+        sleep: Any = time.sleep,
+        max_requests: int | None = None,
+        min_interval_seconds: float = 0.0,
     ) -> None:
         if not endpoint.startswith(("https://", "http://")):
             raise ValueError("Provider endpoint must be an HTTP(S) URL")
@@ -329,9 +408,38 @@ class OpenAICompatibleProvider:
         self.timeout_seconds = timeout_seconds
         self.input_rate = input_microusd_per_million_tokens
         self.output_rate = output_microusd_per_million_tokens
+        self.max_retries = max(0, max_retries)
+        self.retry_base_seconds = max(0.0, retry_base_seconds)
+        self.sleep = sleep
+        self.max_requests = max_requests
+        self.min_interval_seconds = max(0.0, min_interval_seconds)
+        self.last_request_started: float | None = None
+        self.request_count = 0
+        self.retry_count = 0
+        self.provider_name = "openai-compatible"
+        parsed_endpoint = urlparse(endpoint)
+        if (
+            parsed_endpoint.username is not None
+            or parsed_endpoint.password is not None
+            or parsed_endpoint.query
+            or parsed_endpoint.fragment
+        ):
+            raise ValueError(
+                "Provider endpoint must not contain credentials or query parameters"
+            )
+        self.endpoint_host = parsed_endpoint.hostname or ""
+        if parsed_endpoint.port is not None:
+            self.endpoint_host += f":{parsed_endpoint.port}"
+        self.before_request: Callable[[TaskName], None] | None = None
 
     @classmethod
-    def from_environment(cls) -> "OpenAICompatibleProvider":
+    def from_environment(
+        cls,
+        *,
+        min_interval_seconds: float = 0.0,
+        input_microusd_per_million_tokens: int = 0,
+        output_microusd_per_million_tokens: int = 0,
+    ) -> "OpenAICompatibleProvider":
         endpoint = os.getenv("DISPATCH_LLM_ENDPOINT", "")
         api_key = os.getenv("DISPATCH_LLM_API_KEY", "")
         model = os.getenv("DISPATCH_LLM_MODEL", "")
@@ -340,7 +448,14 @@ class OpenAICompatibleProvider:
                 "Set DISPATCH_LLM_ENDPOINT, DISPATCH_LLM_API_KEY, and "
                 "DISPATCH_LLM_MODEL to enable the real provider"
             )
-        return cls(endpoint=endpoint, api_key=api_key, model=model)
+        return cls(
+            endpoint=endpoint,
+            api_key=api_key,
+            model=model,
+            input_microusd_per_million_tokens=input_microusd_per_million_tokens,
+            output_microusd_per_million_tokens=output_microusd_per_million_tokens,
+            min_interval_seconds=min_interval_seconds,
+        )
 
     def complete(self, task: TaskName, payload: Mapping[str, Any]) -> ModelReply:
         system_prompt = (
@@ -369,10 +484,28 @@ class OpenAICompatibleProvider:
             sort_keys=True,
             ensure_ascii=True,
         )
+        max_input_tokens = (
+            MAX_AGENT_INPUT_TOKENS
+            if task == "agent"
+            else MAX_CLASSIFICATION_INPUT_TOKENS
+        )
+        input_token_upper_bound = (
+            len(system_prompt.encode("utf-8")) + len(user_prompt.encode("utf-8")) + 32
+        )
+        if input_token_upper_bound > max_input_tokens:
+            raise ProviderRequestTooLarge(
+                f"Provider {task} prompt exceeds the configured input limit"
+            )
+        max_output_tokens = (
+            MAX_AGENT_OUTPUT_TOKENS
+            if task == "agent"
+            else MAX_CLASSIFICATION_OUTPUT_TOKENS
+        )
         request_body = json.dumps(
             {
                 "model": self.model,
                 "temperature": 0,
+                "max_tokens": max_output_tokens,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},
@@ -393,30 +526,149 @@ class OpenAICompatibleProvider:
         timeout = self.timeout_seconds
         if isinstance(timeout_value, (int, float)):
             timeout = min(timeout, max(0.1, float(timeout_value)))
-        try:
-            with urlopen(request, timeout=timeout) as response:
-                body: Any = json.loads(response.read())
-        except HTTPError as error:
-            raise ProviderError(
-                f"Provider returned HTTP status {error.code}"
-            ) from error
-        except TimeoutError as error:
-            raise ProviderError("Provider request timed out") from error
-        except URLError as error:
-            raise ProviderError("Provider request could not be completed") from error
-        except json.JSONDecodeError as error:
-            raise ProviderError("Provider returned invalid JSON") from error
+        deadline = time.monotonic() + timeout
+        body: Any = None
+        for attempt in range(self.max_retries + 1):
+            if (
+                self.max_requests is not None
+                and self.request_count >= self.max_requests
+            ):
+                raise LiveBudgetExceeded("Live eval max-request cap reached")
+            if self.before_request is not None:
+                self.before_request(task)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ProviderError("Provider request timed out")
+            if self.last_request_started is not None:
+                elapsed = time.monotonic() - self.last_request_started
+                pacing_delay = self.min_interval_seconds - elapsed
+                if pacing_delay > 0:
+                    if pacing_delay >= remaining:
+                        raise ProviderError("Provider request timed out")
+                    self.sleep(pacing_delay)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ProviderError("Provider request timed out")
+            if attempt > 0:
+                self.retry_count += 1
+            self.last_request_started = time.monotonic()
+            self.request_count += 1
+            try:
+                with urlopen(request, timeout=remaining) as response:
+                    body = json.loads(response.read())
+                break
+            except HTTPError as error:
+                try:
+                    body_text = error.read().decode("utf-8", errors="replace")
+                except OSError:
+                    body_text = ""
+                retry_after_header = error.headers.get("Retry-After")
+                retry_after: float | None = None
+                if retry_after_header:
+                    with suppress(ValueError, TypeError):
+                        retry_after = float(retry_after_header)
+                    if retry_after is None:
+                        with suppress(TypeError, ValueError, OverflowError):
+                            retry_at = parsedate_to_datetime(retry_after_header)
+                            if retry_at.tzinfo is None:
+                                retry_at = retry_at.replace(tzinfo=UTC)
+                            retry_after = max(
+                                0.0,
+                                (retry_at - datetime.now(UTC)).total_seconds(),
+                            )
+                lower_body = body_text.casefold()
+                unsupported = (
+                    any(
+                        term in lower_body
+                        for term in (
+                            "response_format",
+                            "json_schema",
+                            "tool_choice",
+                            "tools",
+                            "function calling",
+                        )
+                    )
+                    and error.code == 400
+                )
+                if unsupported:
+                    raise UnsupportedProviderFeature(
+                        "Provider rejects tool or JSON-schema usage"
+                    ) from error
+                daily_body = lower_body.replace("_", " ").replace("-", " ")
+                daily_limit = error.code == 429 and re.search(
+                    r"\b(?:daily|day|per day)\s+"
+                    r"(?:(?:request|token|rate)\s+)?(?:limit|quota)\b",
+                    daily_body,
+                ) is not None
+                if daily_limit:
+                    raise RateLimitedProviderError(
+                        "Provider daily limit reached",
+                        retry_after=retry_after,
+                        daily_limit=True,
+                    ) from error
+                if error.code == 429 or 500 <= error.code <= 599:
+                    if attempt >= self.max_retries:
+                        raise HttpProviderError(
+                            error.code,
+                            retry_after=retry_after,
+                        ) from error
+                    delay = (
+                        retry_after
+                        if retry_after is not None
+                        else self.retry_base_seconds * (2**attempt)
+                    )
+                    delay += random.uniform(0.0, min(1.0, delay))
+                    remaining = deadline - time.monotonic()
+                    if delay >= remaining:
+                        raise ProviderError("Provider request timed out") from error
+                    self.sleep(delay)
+                    continue
+                raise ProviderError(
+                    f"Provider returned HTTP status {error.code}"
+                ) from error
+            except TimeoutError as error:
+                raise ProviderError("Provider request timed out") from error
+            except URLError as error:
+                raise ProviderError(
+                    "Provider request could not be completed"
+                ) from error
+            except json.JSONDecodeError as error:
+                raise ProviderError("Provider returned invalid JSON") from error
 
         try:
             message = body["choices"][0]["message"]["content"]
-            usage = body.get("usage", {})
-            input_tokens = int(usage.get("prompt_tokens", 0))
-            output_tokens = int(usage.get("completion_tokens", 0))
+            if not isinstance(message, str):
+                raise ProviderError(
+                    "Provider response content must be a string"
+                )
+            usage = body.get("usage")
+            if not isinstance(usage, Mapping) or not {
+                "prompt_tokens",
+                "completion_tokens",
+            }.issubset(usage):
+                raise ProviderUsageMissing(
+                    "Provider response omitted token usage required for "
+                    "budget accounting"
+                )
+            input_tokens = usage["prompt_tokens"]
+            output_tokens = usage["completion_tokens"]
+            if any(
+                isinstance(token_count, bool) or not isinstance(token_count, int)
+                for token_count in (input_tokens, output_tokens)
+            ):
+                raise ProviderError("Provider returned invalid token counts")
+        except ProviderUsageMissing:
+            raise
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ProviderError("Provider response has an invalid shape") from error
-        cost = (
-            input_tokens * self.input_rate + output_tokens * self.output_rate
-        ) // 1_000_000
+        if input_tokens < 0 or output_tokens < 0:
+            raise ProviderError("Provider returned negative token counts")
+        cost = token_cost_microusd(
+            input_tokens,
+            output_tokens,
+            self.input_rate,
+            self.output_rate,
+        )
         return ModelReply(
             content=message,
             input_tokens=input_tokens,

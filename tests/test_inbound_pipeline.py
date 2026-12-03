@@ -1,10 +1,11 @@
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from sqlite3 import Connection
 
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, event, func, select
+from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import Engine, create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -13,7 +14,7 @@ from app.main import create_app
 from app.models import AgentTrace, Base, Customer, InboundMessage, Order
 
 
-def make_database() -> tuple[object, sessionmaker[Session]]:
+def make_database() -> tuple[Engine, sessionmaker[Session]]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -21,7 +22,7 @@ def make_database() -> tuple[object, sessionmaker[Session]]:
     )
 
     @event.listens_for(engine, "connect")
-    def enable_foreign_keys(connection, _record) -> None:
+    def enable_foreign_keys(connection: Connection, _record: object) -> None:
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
@@ -86,12 +87,12 @@ def request_body(
     }
 
 
-def run_client(
+def run_client[T](
     factory: sessionmaker[Session],
     provider: FakeProvider | ReplayProvider,
-    operation: Callable[[AsyncClient], object],
-) -> object:
-    async def run() -> object:
+    operation: Callable[[AsyncClient], Awaitable[T]],
+) -> T:
+    async def run() -> T:
         async with AsyncClient(
             transport=ASGITransport(
                 app=create_app(
@@ -198,7 +199,7 @@ def test_duplicate_message_id_is_idempotent() -> None:
         }
     )
 
-    async def post_twice(client: AsyncClient) -> tuple[object, object]:
+    async def post_twice(client: AsyncClient) -> tuple[Response, Response]:
         first = await client.post("/webhooks/email", json=request_body())
         second = await client.post("/webhooks/email", json=request_body())
         return first, second

@@ -1,14 +1,14 @@
 import asyncio
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -19,7 +19,13 @@ from app.agent import (
     ToolDenied,
     ToolRegistry,
 )
-from app.llm import FakeProvider, ModelReply, ReplayProvider, TaskName
+from app.llm import (
+    FakeProvider,
+    HttpProviderError,
+    ModelReply,
+    ReplayProvider,
+    TaskName,
+)
 from app.main import create_app
 from app.models import (
     ActionAuditEvent,
@@ -38,7 +44,7 @@ from app.models import (
 from app.world import seed_world
 
 
-def make_database() -> tuple[object, sessionmaker[Session]]:
+def make_database() -> tuple[Engine, sessionmaker[Session]]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -87,12 +93,12 @@ def make_database() -> tuple[object, sessionmaker[Session]]:
     return engine, factory
 
 
-def call_api(
+def call_api[T](
     factory: sessionmaker[Session],
     provider: FakeProvider | ReplayProvider,
-    operation: Callable[[AsyncClient], object],
-) -> object:
-    async def run() -> object:
+    operation: Callable[[AsyncClient], Awaitable[T]],
+) -> T:
+    async def run() -> T:
         async with AsyncClient(
             transport=ASGITransport(
                 app=create_app(session_factory=factory, provider=provider)
@@ -540,6 +546,75 @@ def test_agent_timeout_routes_to_safe_fallback() -> None:
         )
         assert fallback is not None
         assert fallback.details["reason"] == "provider_or_response_error"
+    engine.dispose()
+
+
+def test_http_provider_failure_finalizes_trace_without_partial_proposal() -> None:
+    engine, factory = make_database()
+
+    class FailAfterProposalProvider(FakeProvider):
+        agent_calls = 0
+
+        def complete(
+            self,
+            task: TaskName,
+            payload: Mapping[str, Any],
+        ) -> ModelReply:
+            if task == "agent":
+                self.agent_calls += 1
+                if self.agent_calls == 1:
+                    return ModelReply(
+                        content=json.dumps(
+                            {
+                                "tool": "propose_action",
+                                "arguments": {
+                                    "action_type": "cancel_order",
+                                    "order_id": "order-00002",
+                                    "rationale": "Customer requested cancellation.",
+                                },
+                            }
+                        )
+                    )
+                raise HttpProviderError(503)
+            return super().complete(task, payload)
+
+    response = call_api(
+        factory,
+        FailAfterProposalProvider(),
+        lambda client: client.post(
+            "/webhooks/email",
+            json=email_payload(
+                sender="customer0002@example.test",
+                body="Please cancel order order-00002 before shipment."
+            ),
+        ),
+    )
+
+    assert response.status_code == 201
+    result = response.json()
+    assert result["agent_status"] == "human_review"
+    assert result["proposal_count"] == 1
+    with factory() as session:
+        trace = session.get(AgentTrace, result["trace_id"])
+        assert trace is not None
+        assert trace.status == "human_review"
+        assert trace.completed_at is not None
+        proposals = session.scalars(
+            select(ActionProposal).where(ActionProposal.trace_id == result["trace_id"])
+        ).all()
+        assert len(proposals) == 1
+        assert proposals[0].action_type == "human_review"
+        assert proposals[0].rationale == "Agent stopped safely; human review required."
+        proposal_tool_events = session.scalars(
+            select(AgentTraceEvent).where(
+                AgentTraceEvent.trace_id == result["trace_id"],
+                AgentTraceEvent.tool_name == "propose_action",
+            )
+        ).all()
+        assert proposal_tool_events == [], [
+            (event.sequence, event.event_type, event.details)
+            for event in proposal_tool_events
+        ]
     engine.dispose()
 
 

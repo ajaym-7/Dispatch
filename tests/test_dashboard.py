@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -26,7 +26,7 @@ from app.models import (
 DASHBOARD_TOKEN = "synthetic-dashboard-token"
 
 
-def make_dashboard_database() -> tuple[object, sessionmaker[Session], str, str]:
+def make_dashboard_database() -> tuple[Engine, sessionmaker[Session], str, str]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

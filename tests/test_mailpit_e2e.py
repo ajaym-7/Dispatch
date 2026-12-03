@@ -37,7 +37,7 @@ SYNTHETIC_EMAIL = "mailpit-e2e-customer@example.test"
 def mailpit_api_available() -> bool:
     try:
         with urllib.request.urlopen(f"{MAILPIT_API}/messages", timeout=1) as response:
-            return response.status == 200
+            return bool(response.status == 200)
     except (OSError, urllib.error.URLError, TimeoutError):
         return False
 

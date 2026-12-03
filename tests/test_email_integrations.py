@@ -5,8 +5,8 @@ import json
 import time
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, func, select
+from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -19,7 +19,7 @@ WEBHOOK_SECRET = "synthetic-webhook-secret-for-tests-32"
 APPROVAL_TOKEN = "synthetic-integration-token"
 
 
-def make_database() -> tuple[object, sessionmaker[Session]]:
+def make_database() -> tuple[Engine, sessionmaker[Session]]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -83,7 +83,7 @@ def test_signed_inbound_webhook_processes_and_deduplicates() -> None:
     payload = email_json()
     headers = signed_headers(payload)
 
-    async def post_twice() -> tuple[object, object]:
+    async def post_twice() -> tuple[Response, Response]:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -116,7 +116,7 @@ def test_signed_inbound_webhook_rejects_bad_signature_and_stale_timestamp() -> N
     payload = email_json()
     now = int(time.time())
 
-    async def verify_rejections() -> tuple[object, object]:
+    async def verify_rejections() -> tuple[Response, Response]:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -150,7 +150,7 @@ def test_signed_inbound_webhook_fails_closed_when_secret_is_unset() -> None:
     )
     payload = email_json()
 
-    async def post_without_secret() -> object:
+    async def post_without_secret() -> Response:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -225,7 +225,9 @@ def test_sandbox_outbound_capture_is_authenticated_and_idempotent() -> None:
         sandbox_sender=fake_sender,
     )
 
-    async def capture_twice() -> tuple[object, object, object, object]:
+    async def capture_twice() -> tuple[
+        Response, Response, Response, Response, Response
+    ]:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -308,7 +310,7 @@ def test_sandbox_outbound_capture_rejects_unverified_customer() -> None:
         approval_token=APPROVAL_TOKEN,
     )
 
-    async def capture_unverified() -> object:
+    async def capture_unverified() -> Response:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
